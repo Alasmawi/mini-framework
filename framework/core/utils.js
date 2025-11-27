@@ -1,4 +1,4 @@
-// Whittle framework - utils
+// Domino framework - utils
 // JSDoc types are defined in vnode.js and index.d.ts for TS consumers.
 
 /**

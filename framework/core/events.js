@@ -1,4 +1,4 @@
-// Event bus and delegated DOM events for Whittle
+// Event bus and delegated DOM events for Domino
 const nodeHandlers = new WeakMap(); // Node -> { type: handler }
 
 export function createEventBus() {

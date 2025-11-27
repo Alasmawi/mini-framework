@@ -1,4 +1,4 @@
-// Whittle framework - vnode and types via JSDoc for editor intellisense
+// Domino framework - vnode and types via JSDoc for editor intellisense
 
 /**
  * @typedef {Object} VNode
