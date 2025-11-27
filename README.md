@@ -14,7 +14,7 @@ python3 -m http.server 5173
 # or
 npm start   # uses scripts/serve.mjs
 ```
-Open `http://localhost:5173/examples/todomvc/` (TodoMVC) or `/examples/social/` (social feed).
+Open `http://localhost:5173/` (auto-redirects to the TodoMVC example).
 
 ## How Domino fits together
 ```
