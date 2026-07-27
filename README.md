@@ -1,141 +1,65 @@
-# Domino: tiny front‑end framework + TodoMVC example
+# mini-framework
 
-Domino is a minimalist, no‑deps framework that demonstrates a virtual DOM, delegated events, hash routing, and a small observable store—all built with native ES modules. This repo includes the framework source and two example apps (TodoMVC and a mini social feed) to show reusability.
+Domino is a small, dependency-free front-end framework written in native ES modules: a keyed virtual DOM with diff/patch, a delegated DOM event system, a hash-based router, and an observable store with optional `localStorage` persistence. The repo ships the framework itself plus a TodoMVC example built on top of it.
 
-## Purpose and requirements
-- Build a lightweight framework (Domino) that owns control flow: render → diff → patch, router → handlers, store → subscribers.
-- No external UI libraries; modern browsers only; native ES modules, no bundler.
-- Features: VDOM with keyed diff/patch, delegated event system, hash router with params, observable store with actions/reducer/selectors/localStorage persistence.
-- Deliverables: framework code under `framework/`, TodoMVC clone under `examples/todomvc/`, social sample under `examples/social/`, zero‑dep static server in `scripts/serve.mjs`.
+## About the exercise
 
-## Quick start
+This is a 01-edu / Reboot01 piscine project about building your own front-end framework from scratch — implementing the render/diff/patch cycle, event handling, routing, and state management that libraries like React/Vue normally provide — and then proving it works by building a real app (the classic TodoMVC clone) using only your own framework's API.
+
+## How it works
+
+- Data flow is one-directional: a UI event fires a delegated handler, the handler updates the store (`set`/`dispatch`), subscribers re-run the view function, and the renderer diffs/patches the DOM. See `framework/index.js` for the public API surface: `h`, `createRoot`, `createStore`, `createRouter`, `createEventBus`.
+- **VNodes & elements** (`framework/core/vnode.js`, `h.js`): `h(tag, props, ...children)` builds a plain-object VNode, normalizes `class`/`style`/children, and pulls out `onX` props into a separate `__events` bucket for delegation instead of attaching listeners per node.
+- **Events** (`events.js`): `createEventBus().delegate(root, types)` attaches exactly one listener per event type at a root element; handlers for individual nodes are looked up via a `WeakMap` as events bubble, avoiding per-node `addEventListener` calls.
+- **Diff/patch** (`diff.js`, `patch.js`): `sameVNode` decides if a DOM node can be reused; `diffChildren` does a keyed reconciliation so, e.g., a todo item being edited doesn't lose input focus when the list re-renders; `createPatcher()` exposes `createElement`/`patch` to turn VNodes into DOM and apply in-place updates.
+- **Store** (`store.js`): `createStore(initialState, { persistKey?, reducer? })` gives `get/set/subscribe/dispatch/select`; `set` does a shallow merge or accepts a draft-mutation function, and state is written to `localStorage` automatically when `persistKey` is supplied.
+- **Router** (`router.js`): `createRouter(routesMap)` maps hash paths (including `:param` segments) to handler functions and calls `navigate(path)` to update `location.hash` and dispatch the matching route.
+- **TodoMVC example** (`examples/todomvc/`): `state.js` holds a `createStore`-backed reducer for todos (add/toggle/edit/delete/filter/clear-completed), `view.js` renders it with `h`, and `app.js` wires up the event bus, router (`#/`, `#/active`, `#/completed`), and store subscription.
+- `scripts/serve.mjs` is a zero-dependency static file server (plain `node:http`, no Express) used for local development.
+
+## Tech stack
+
+- Vanilla JavaScript (native ES modules, `"type": "module"` in `package.json`) — no external runtime dependencies
+- Node.js (`node:http`, `node:fs/promises`) only for the dev static-file server
+- Browser APIs: DOM, `history`/`location.hash`, `localStorage`
+
+## Project structure
+
+```
+.
+├── package.json                    # name "domino"; `npm start` -> scripts/serve.mjs
+├── index.html                      # Root page, meta-redirects to /examples/todomvc/
+├── framework/
+│   ├── index.js                    # Public entrypoint: h, createRoot, createStore, createRouter, createEventBus
+│   └── core/
+│       ├── vnode.js                 # textVNode helper
+│       ├── h.js                     # h() VNode factory
+│       ├── diff.js                  # sameVNode / diffChildren (keyed diff)
+│       ├── patch.js                 # createPatcher(): createElement / patch
+│       ├── renderer.js              # createRoot(): render(vnode) / mount(viewFn)
+│       ├── events.js                # createEventBus(): delegated event system
+│       ├── store.js                 # createStore(): get/set/subscribe/dispatch/select
+│       ├── router.js                # createRouter(): hash-based routing with :params
+│       ├── utils.js                 # normalizeClass/normalizeChildren/setAttribute/etc.
+│       └── function-reference.md    # Detailed per-function API notes
+├── examples/todomvc/
+│   ├── index.html
+│   ├── state.js                     # Store + reducer for the todo list
+│   ├── view.js                      # h()-based view functions
+│   ├── app.js                       # Wires event bus, router, store, renders on change
+│   └── styles.css
+└── scripts/
+    └── serve.mjs                    # Dependency-free static file server (node:http)
+```
+
+Note: the framework's own docs mention an `examples/social` sample app, but only `examples/todomvc/` exists in this repo's history.
+
+## Build & run
+
 ```bash
-python3 -m http.server 5173
+npm start
 # or
-npm start   # uses scripts/serve.mjs
-```
-Open `http://localhost:5173/` (auto-redirects to the TodoMVC example).
-
-## How Domino fits together
-```
-UI event → (delegated) handler → store.set()/dispatch() → subscribers → renderer.render(view()) → diff → patch DOM
-```
-- Delegated DOM events: one listener per type at a root, handlers looked up per node via WeakMap.
-- Store subscriptions drive re-render; keyed VDOM diff preserves nodes (e.g., input focus).
-- Router syncs URL hash to state and emits `route:change` on the event bus.
-
-## Core API and function reference
-
-### VNodes (`framework/core/vnode.js`)
-- `textVNode(text)`: explicit text VNode. Example: `textVNode('hi')`.
-
-### Element creation (`framework/core/h.js`)
-- `h(tag, props?, ...children)`: build a VNode; normalizes classes/styles/children and captures event props for delegation.
-```js
-import { h } from './framework/index.js';
-const view = h('div', { class: ['card', { active: true }], onClick: fn },
-  h('h2', null, 'Title'),
-  'Body text'
-);
+python3 -m http.server 5173
 ```
 
-### Renderer (`framework/core/renderer.js`)
-- `createRoot(rootEl, eventBus?)` → `{ render(vnode), mount(viewFn) }`
-```js
-import { h, createRoot } from './framework/index.js';
-const root = createRoot(document.getElementById('app'));
-root.render(h('p', null, 'Hello'));
-// or mount
-const mounted = root.mount(() => h('button', { onClick: () => mounted.update() }, 'Click'));
-```
-
-### Events (`framework/core/events.js`)
-- `createEventBus()` → `{ on, emit, delegate }`
-- `delegate(root, ['click','input',...])`: one listener per event type; walks composed path to find the nearest node handler.
-- `setNodeHandler(el, type, handler)`: internal, used by patcher.
-- `withEvents(renderFn, bus)`: pass bus into render function.
-```js
-const bus = createEventBus();
-bus.delegate(document.body, ['click','input']);
-const off = bus.on('route:change', (e) => console.log(e.path));
-bus.emit('route:change', { path: '#/' });
-off();
-```
-
-### Store (`framework/core/store.js`)
-- `createStore(initial, { persistKey?, reducer? })`
-  - `get()` snapshot
-  - `set(partial | draftFn)` shallow merge or draft mutation; persists when `persistKey` provided
-  - `subscribe(listener)`; returns unsubscribe
-  - `dispatch(action)` uses reducer if provided
-  - `select(selector)` → `{ get, subscribe, unsubscribe }`
-```js
-const store = createStore({ count: 0 }, { persistKey: 'counter' });
-store.set({ count: 1 });
-store.set((draft) => { draft.count += 1; });
-const selected = store.select((s) => s.count);
-selected.subscribe((n) => console.log('count', n));
-```
-
-### Router (`framework/core/router.js`)
-- `createRouter(routes, bus?)` → `{ navigate(path) }` (hash-based)
-```js
-const router = createRouter({
-  '#/': () => console.log('home'),
-  '#/profile/:id': ({ id }) => console.log('profile', id),
-});
-router.navigate('#/profile/42');
-```
-
-### Diff/Patch (`framework/core/diff.js`, `framework/core/patch.js`)
-- `sameVNode(a,b)`: tag/key match → reusable.
-- `diffChildren(oldChildren, newChildren)`: keyed reuse map plus removal list.
-- `createPatcher()` → `{ createElement, patch }`
-  - `createElement(vnode)`: VNode → DOM.
-  - `patch(parent, oldVNode, newVNode, index=0)`: reconcile attributes, events, and keyed children in place.
-```js
-const { createElement, patch } = createPatcher();
-let tree = h('div', null, 'a');
-root.appendChild(createElement(tree));
-const next = h('div', null, 'b');
-patch(root, tree, next);
-tree = next;
-```
-
-### Utilities (`framework/core/utils.js`)
-- `shallowEqual(a,b)`: shallow compare for skip logic.
-- `isEventProp(name)`: `onX` detector; `toEventType(name)`: `onClick` → `click`.
-- `normalizeClass(cls)`: string/array/object → class string.
-- `styleToString(style)`: object → CSS text.
-- `normalizeChildren(children)`: flatten, drop null/false, numbers → strings.
-- `setAttribute(el, name, value, prevValue)`: unified DOM setter (class, style, dataset, value/checked, booleans, removals).
-- `isStringOrNumber(v)`, `isVNode(v)`: basic guards.
-```js
-const div = document.createElement('div');
-setAttribute(div, 'class', normalizeClass(['box', { active: true }]));
-setAttribute(div, 'style', { color: 'red' });
-```
-
-### Public entrypoint (`framework/index.js`)
-Re-exports: `h`, `createRoot`, `createStore`, `createRouter`, `createEventBus`.
-
-## TodoMVC mapping (selectors)
-| Intent              | Selector                 |
-|---------------------|--------------------------|
-| New todo input      | `.new-todo`              |
-| Toggle all          | `.toggle-all`            |
-| Todo list           | `.todo-list`             |
-| Todo item           | `.todo-list li`          |
-| Toggle item         | `.toggle`                |
-| Destroy item        | `.destroy`               |
-| Clear completed     | `.clear-completed`       |
-| Filter links        | `.filters a`             |
-| Remaining count     | `.todo-count strong`     |
-
-## Social feed sample (mini demo)
-Route-aware likes/profile navigation with shared store/router/event bus. See `examples/social/`.
-
-## Run + smoke test checklist
-- Start server: `npm start` or `python3 -m http.server 5173`.
-- Open TodoMVC: add, toggle, edit (double-click), cancel (Esc), filter via `#/`, `#/active`, `#/completed`, clear completed, confirm persistence after reload.
-- Open social demo: like/unlike posts, navigate to `#/profile/:id`, back to feed.
+Then open `http://localhost:5173/` — the root `index.html` redirects to `/examples/todomvc/`.
